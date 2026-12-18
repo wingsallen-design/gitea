@@ -167,6 +167,7 @@ func toProjectColumn(ctx context.Context, column *project_model.Column, doer *us
 		Title:     column.Title,
 		Default:   column.Default,
 		Sorting:   int(column.Sorting),
+		SortMode:  api.ProjectColumnSortMode(column.SortMode.String()),
 		Color:     column.Color,
 		ProjectID: column.ProjectID,
 		CreatedAt: column.CreatedUnix.AsTime(),

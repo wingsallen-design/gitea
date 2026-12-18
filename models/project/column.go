@@ -24,6 +24,9 @@ type (
 	// CardType is used to represent a project column card type
 	CardType uint8
 
+	// ColumnSortMode defines how issues are ordered within a project column.
+	ColumnSortMode int8
+
 	// ColumnList is a list of all project columns in a repository
 	ColumnList []*Column
 )
@@ -35,6 +38,92 @@ const (
 	// CardTypeImagesAndText is a project column card type that has images and text
 	CardTypeImagesAndText
 )
+
+const (
+	ColumnSortModeManual ColumnSortMode = iota
+	ColumnSortModeNewestFirst
+	ColumnSortModeOldestFirst
+	ColumnSortModeRecentlyUpdated
+	ColumnSortModeRecentlyClosed
+	ColumnSortModeIssueNumberAscending
+	ColumnSortModeIssueNumberDescending
+)
+
+// AllColumnSortModes returns the available project column issue sort modes.
+func AllColumnSortModes() []ColumnSortMode {
+	return []ColumnSortMode{
+		ColumnSortModeManual,
+		ColumnSortModeNewestFirst,
+		ColumnSortModeOldestFirst,
+		ColumnSortModeRecentlyUpdated,
+		ColumnSortModeRecentlyClosed,
+		ColumnSortModeIssueNumberAscending,
+		ColumnSortModeIssueNumberDescending,
+	}
+}
+
+func (s ColumnSortMode) String() string {
+	switch s {
+	case ColumnSortModeNewestFirst:
+		return "newest_first"
+	case ColumnSortModeOldestFirst:
+		return "oldest_first"
+	case ColumnSortModeRecentlyUpdated:
+		return "recently_updated"
+	case ColumnSortModeRecentlyClosed:
+		return "recently_closed"
+	case ColumnSortModeIssueNumberAscending:
+		return "issue_number_ascending"
+	case ColumnSortModeIssueNumberDescending:
+		return "issue_number_descending"
+	default:
+		return "manual"
+	}
+}
+
+func (s ColumnSortMode) IsValid() bool {
+	return s >= ColumnSortModeManual && s <= ColumnSortModeIssueNumberDescending
+}
+
+func ColumnSortModeFromString(value string) (ColumnSortMode, error) {
+	switch value {
+	case "", "manual":
+		return ColumnSortModeManual, nil
+	case "newest_first":
+		return ColumnSortModeNewestFirst, nil
+	case "oldest_first":
+		return ColumnSortModeOldestFirst, nil
+	case "recently_updated":
+		return ColumnSortModeRecentlyUpdated, nil
+	case "recently_closed":
+		return ColumnSortModeRecentlyClosed, nil
+	case "issue_number_ascending":
+		return ColumnSortModeIssueNumberAscending, nil
+	case "issue_number_descending":
+		return ColumnSortModeIssueNumberDescending, nil
+	default:
+		return 0, util.ErrorWrap(util.ErrUnprocessableContent, "invalid project column sort mode %q", value)
+	}
+}
+
+func (s ColumnSortMode) IssueSortType() string {
+	switch s {
+	case ColumnSortModeNewestFirst:
+		return "project-column-newest"
+	case ColumnSortModeOldestFirst:
+		return "project-column-oldest"
+	case ColumnSortModeRecentlyUpdated:
+		return "project-column-recentupdate"
+	case ColumnSortModeRecentlyClosed:
+		return "project-column-recentclose"
+	case ColumnSortModeIssueNumberAscending:
+		return "project-column-number-ascending"
+	case ColumnSortModeIssueNumberDescending:
+		return "project-column-number-descending"
+	default:
+		return "project-column-sorting"
+	}
+}
 
 // ColumnColorPattern is a regexp witch can validate ColumnColor
 var ColumnColorPattern = sync.OnceValue(func() *regexp.Regexp {
@@ -50,11 +139,12 @@ func validateColumnColor(color string) error {
 
 // Column is used to represent column on a project
 type Column struct {
-	ID      int64 `xorm:"pk autoincr"`
-	Title   string
-	Default bool   `xorm:"NOT NULL DEFAULT false"` // issues not assigned to a specific column will be assigned to this column
-	Sorting int8   `xorm:"NOT NULL DEFAULT 0"`
-	Color   string `xorm:"VARCHAR(7)"`
+	ID       int64 `xorm:"pk autoincr"`
+	Title    string
+	Default  bool           `xorm:"NOT NULL DEFAULT false"` // issues not assigned to a specific column will be assigned to this column
+	Sorting  int8           `xorm:"NOT NULL DEFAULT 0"`
+	SortMode ColumnSortMode `xorm:"NOT NULL DEFAULT 0"`
+	Color    string         `xorm:"VARCHAR(7)"`
 
 	ProjectID int64 `xorm:"INDEX NOT NULL"`
 	CreatorID int64 `xorm:"NOT NULL"`
@@ -147,6 +237,9 @@ const maxProjectColumns = 127
 func NewColumn(ctx context.Context, column *Column) error {
 	if err := validateColumnColor(column.Color); err != nil {
 		return err
+	}
+	if !column.SortMode.IsValid() {
+		return util.ErrorWrap(util.ErrUnprocessableContent, "invalid project column sort mode %d", column.SortMode)
 	}
 	column.Title = util.EllipsisDisplayString(column.Title, 255)
 
@@ -242,14 +335,17 @@ func GetColumnByIDAndProjectID(ctx context.Context, columnID, projectID int64) (
 	return column, nil
 }
 
-// UpdateColumn writes the column's title, sorting and color. Callers load the column
-// first, so every field carries a deliberate value, including a sorting of 0.
+// UpdateColumn writes the column's title, position, sort mode and color. Callers load
+// the column first, so every field carries a deliberate value, including a sorting of 0.
 func UpdateColumn(ctx context.Context, column *Column) error {
 	if err := validateColumnColor(column.Color); err != nil {
 		return err
 	}
+	if !column.SortMode.IsValid() {
+		return util.ErrorWrap(util.ErrUnprocessableContent, "invalid project column sort mode %d", column.SortMode)
+	}
 	column.Title = util.EllipsisDisplayString(column.Title, 255)
-	_, err := db.GetEngine(ctx).ID(column.ID).Cols("title", "sorting", "color").Update(column)
+	_, err := db.GetEngine(ctx).ID(column.ID).Cols("title", "sorting", "sort_mode", "color").Update(column)
 	return err
 }
 

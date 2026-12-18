@@ -7,6 +7,21 @@ import (
 	"time"
 )
 
+// ProjectColumnSortMode defines the issue order within a project column.
+//
+// swagger:enum ProjectColumnSortMode
+type ProjectColumnSortMode string
+
+const (
+	ProjectColumnSortModeManual                ProjectColumnSortMode = "manual"
+	ProjectColumnSortModeNewestFirst           ProjectColumnSortMode = "newest_first"
+	ProjectColumnSortModeOldestFirst           ProjectColumnSortMode = "oldest_first"
+	ProjectColumnSortModeRecentlyUpdated       ProjectColumnSortMode = "recently_updated"
+	ProjectColumnSortModeRecentlyClosed        ProjectColumnSortMode = "recently_closed"
+	ProjectColumnSortModeIssueNumberAscending  ProjectColumnSortMode = "issue_number_ascending"
+	ProjectColumnSortModeIssueNumberDescending ProjectColumnSortMode = "issue_number_descending"
+)
+
 // Project represents a project.
 //
 // Projects track issues and pull requests, standalone note cards are not supported.
@@ -68,13 +83,14 @@ type EditProjectOption struct {
 // ProjectColumn represents a project column (board)
 // swagger:model
 type ProjectColumn struct {
-	ID        int64  `json:"id"`
-	Title     string `json:"title"`
-	Default   bool   `json:"default"`
-	Sorting   int    `json:"sorting"`
-	Color     string `json:"color,omitempty"`
-	ProjectID int64  `json:"project_id"`
-	Creator   *User  `json:"creator,omitempty"`
+	ID        int64                 `json:"id"`
+	Title     string                `json:"title"`
+	Default   bool                  `json:"default"`
+	Sorting   int                   `json:"sorting"`
+	SortMode  ProjectColumnSortMode `json:"sort_mode"`
+	Color     string                `json:"color,omitempty"`
+	ProjectID int64                 `json:"project_id"`
+	Creator   *User                 `json:"creator,omitempty"`
 	// swagger:strfmt date-time
 	CreatedAt time.Time `json:"created_at"`
 	// null only for legacy rows that carry no update timestamp
@@ -88,7 +104,8 @@ type CreateProjectColumnOption struct {
 	// required: true
 	Title string `json:"title" binding:"Required"`
 	// Column color in 6-digit hex format, e.g. #FF0000
-	Color string `json:"color,omitempty"`
+	Color    string                `json:"color,omitempty"`
+	SortMode ProjectColumnSortMode `json:"sort_mode,omitempty"`
 }
 
 // EditProjectColumnOption represents options for editing a project column
@@ -98,7 +115,8 @@ type EditProjectColumnOption struct {
 	// Column color in 6-digit hex format, e.g. #FF0000
 	Color *string `json:"color,omitempty"`
 	// Position of the column within the project, between -128 and 127
-	Sorting *int `json:"sorting,omitempty"`
+	Sorting  *int                   `json:"sorting,omitempty"`
+	SortMode *ProjectColumnSortMode `json:"sort_mode,omitempty"`
 }
 
 // MoveProjectColumnsOption represents options for reordering a project's columns

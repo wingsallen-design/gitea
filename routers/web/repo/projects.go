@@ -410,6 +410,7 @@ func ViewProject(ctx *context.Context) {
 	ctx.Data["Project"] = project
 	ctx.Data["IssuesMap"] = issuesMap
 	ctx.Data["Columns"] = columns
+	ctx.Data["ColumnSortModes"] = project_model.AllColumnSortModes()
 
 	ctx.HTML(http.StatusOK, tplProjectsView)
 }

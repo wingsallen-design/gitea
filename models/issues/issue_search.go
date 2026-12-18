@@ -124,6 +124,20 @@ func applySorts(sess db.Session, sortType string, priorityRepoID int64) {
 			Desc("issue.id")
 	case "project-column-sorting":
 		sess.Asc("project_issue.sorting").Desc("issue.created_unix").Desc("issue.id")
+	case "project-column-newest":
+		sess.Desc("issue.created_unix").Desc("issue.id")
+	case "project-column-oldest":
+		sess.Asc("issue.created_unix").Asc("issue.id")
+	case "project-column-recentupdate":
+		sess.Desc("issue.updated_unix").Desc("issue.created_unix").Desc("issue.id")
+	case "project-column-recentclose":
+		sess.OrderBy("CASE WHEN issue.is_closed = ? THEN 0 ELSE 1 END ASC, "+
+			"CASE WHEN issue.is_closed = ? THEN issue.closed_unix ELSE issue.created_unix END DESC", true, true).
+			Desc("issue.created_unix").Desc("issue.id")
+	case "project-column-number-ascending":
+		sess.Asc("issue.index").Asc("issue.id")
+	case "project-column-number-descending":
+		sess.Desc("issue.index").Desc("issue.id")
 	default:
 		sess.Desc("issue.created_unix").Desc("issue.id")
 	}

@@ -96,6 +96,7 @@ func AddColumnToProjectPost(ctx *context.Context) {
 }
 
 func EditProjectColumn(ctx *context.Context) {
+	//need to handle the added field
 	form := web.GetForm[*forms.EditProjectColumnForm](ctx)
 	_, column := findColumn(ctx)
 	if ctx.Written() {
@@ -115,6 +116,25 @@ func EditProjectColumn(ctx *context.Context) {
 		return
 	}
 
+	ctx.JSONOK()
+}
+
+func UpdateProjectColumnSortMode(ctx *context.Context) {
+	_, column := findColumn(ctx)
+	if ctx.Written() {
+		return
+	}
+
+	sortMode, err := project_model.ColumnSortModeFromString(ctx.FormString("sort_mode"))
+	if err != nil {
+		ctx.JSONErrorAuto(err)
+		return
+	}
+	column.SortMode = sortMode
+	if err := project_model.UpdateColumn(ctx, column); err != nil {
+		ctx.JSONErrorAuto(err)
+		return
+	}
 	ctx.JSONOK()
 }
 

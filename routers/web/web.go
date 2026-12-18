@@ -343,6 +343,7 @@ func addProjectBoardRoutes(m *web.Router) {
 	m.Post("/columns/new", web.Bind[*forms.EditProjectColumnForm](), project.AddColumnToProjectPost)
 	m.Group("/{columnID}", func() {
 		m.Put("", web.Bind[*forms.EditProjectColumnForm](), project.EditProjectColumn)
+		m.Post("/sort", project.UpdateProjectColumnSortMode)
 		m.Delete("", project.DeleteProjectColumn)
 		m.Post("/default", project.SetDefaultProjectColumn)
 		m.Post("/move", project.MoveIssues)

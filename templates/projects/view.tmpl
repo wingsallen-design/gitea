@@ -83,7 +83,8 @@
 
 	<div id="project-board" class="board {{if $canWriteProject}}sortable{{end}}" data-project-board-writable="{{$canWriteProject}}" {{if $canWriteProject}}data-url="{{$.Link}}/move"{{end}}>
 		{{range .Columns}}
-			<div class="project-column" {{if .Color}}style="background: {{.Color}} !important; color: {{ContrastColor .Color}} !important"{{end}} data-id="{{.ID}}" data-sorting="{{.Sorting}}" data-url="{{$.Link}}/{{.ID}}">
+			{{$column := .}}
+			<div class="project-column" {{if .Color}}style="background: {{.Color}} !important; color: {{ContrastColor .Color}} !important"{{end}} data-id="{{.ID}}" data-sorting="{{.Sorting}}" data-sort-mode="{{.SortMode.String}}" data-url="{{$.Link}}/{{.ID}}">
 				<div class="project-column-header{{if $canWriteProject}} tw-cursor-grab{{end}}">
 					<div class="ui circular label project-column-issue-count">
 						{{.NumIssues}}
@@ -105,6 +106,22 @@
 								>
 									{{svg "octicon-pencil"}} {{ctx.Locale.Tr "repo.projects.column.edit"}}
 								</a>
+								<div class="ui dropdown item project-column-sort-menu">
+									{{ctx.Locale.Tr "repo.projects.column.sort_by"}}
+									<div class="menu">
+										{{range $mode := $.ColumnSortModes}}
+											{{$sortMode := $mode.String}}
+											{{$label := printf "repo.projects.column.sort.%s" $sortMode}}
+											<button type="button" class="item project-column-sort-mode{{if eq $column.SortMode $mode}} active{{end}}"
+												data-url="{{$.Link}}/{{$column.ID}}/sort?sort_mode={{$sortMode}}"
+												{{if eq $sortMode "recently_closed"}}data-tooltip-content="{{ctx.Locale.Tr "repo.projects.column.sort.recently_closed_desc"}}"{{end}}
+											>
+												{{if eq $column.SortMode $mode}}{{svg "octicon-check"}}{{end}}
+												{{ctx.Locale.Tr $label}}
+											</button>
+										{{end}}
+									</div>
+								</div>
 								{{if not .Default}}
 									<a class="item button link-action" data-url="{{$.Link}}/{{.ID}}/default"
 										data-modal-confirm-header="{{ctx.Locale.Tr "repo.projects.column.set_default"}}"
@@ -126,7 +143,7 @@
 				<div class="divider"{{if .Color}} style="color: {{ContrastColor .Color}} !important"{{end}}></div>
 				<div class="ui cards" data-url="{{$.Link}}/{{.ID}}" data-project="{{$.Project.ID}}" data-board="{{.ID}}" id="board_{{.ID}}">
 					{{range (index $.IssuesMap .ID)}}
-						<div class="issue-card tw-break-anywhere {{if $canWriteProject}}tw-cursor-grab{{end}}" data-issue="{{.ID}}">
+						<div class="issue-card tw-break-anywhere {{if $canWriteProject}}tw-cursor-grab{{end}}" data-issue="{{.ID}}" data-index="{{.Index}}" data-created="{{.CreatedUnix}}" data-updated="{{.UpdatedUnix}}" data-closed="{{.ClosedUnix}}" data-is-closed="{{.IsClosed}}">
 							{{template "repo/issue/card" (dict "Issue" . "Page" $)}}
 						</div>
 					{{end}}

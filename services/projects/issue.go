@@ -4,6 +4,7 @@
 package project
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -63,6 +64,17 @@ func MoveIssueToColumn(ctx context.Context, doer *user_model.User, issue *issues
 }
 
 func moveIssueToColumn(ctx context.Context, doer *user_model.User, issue *issues_model.Issue, column *project_model.Column, sorting optional.Option[int64]) ([]columnMove, error) {
+	if column.SortMode != project_model.ColumnSortModeManual {
+		exists, err := project_model.IsIssueInColumn(ctx, issue.ID, column)
+		if err != nil {
+			return nil, err
+		}
+		if exists {
+			return nil, nil
+		}
+		sorting = optional.None[int64]()
+	}
+
 	position := sorting.Value()
 	if !sorting.Has() {
 		next, err := project_model.GetColumnIssueNextSorting(ctx, column)
@@ -101,6 +113,10 @@ func RemoveIssueFromColumn(ctx context.Context, doer *user_model.User, issue *is
 
 // MoveIssueAfter places the issue after prevIssueID, first for 0, last when it left the column.
 func MoveIssueAfter(ctx context.Context, doer *user_model.User, column *project_model.Column, issue *issues_model.Issue, prevIssueID int64) error {
+	if column.SortMode != project_model.ColumnSortModeManual {
+		return MoveIssueToColumn(ctx, doer, issue, column, optional.None[int64]())
+	}
+
 	moves, err := db.WithTx2(ctx, func(ctx context.Context) ([]columnMove, error) {
 		if err := project_model.LockProject(ctx, column.ProjectID); err != nil {
 			return nil, err
@@ -269,6 +285,14 @@ func LoadIssuesFromProject(ctx context.Context, project *project_model.Project, 
 	if err != nil {
 		return nil, err
 	}
+	columns, err := project_model.GetColumns(ctx, project.ID, db.ListOptionsAll)
+	if err != nil {
+		return nil, err
+	}
+	columnSortModes := make(map[int64]project_model.ColumnSortMode, len(columns))
+	for _, column := range columns {
+		columnSortModes[column.ID] = column.SortMode
+	}
 
 	results = make(map[int64]issues_model.IssueList)
 	for _, issue := range issueList {
@@ -281,7 +305,53 @@ func LoadIssuesFromProject(ctx context.Context, project *project_model.Project, 
 		}
 		results[projectColumnID] = append(results[projectColumnID], issue)
 	}
+	for columnID, issues := range results {
+		sortProjectIssues(issues, columnSortModes[columnID])
+	}
 	return results, nil
+}
+
+func sortProjectIssues(issues issues_model.IssueList, sortMode project_model.ColumnSortMode) {
+	if sortMode == project_model.ColumnSortModeManual {
+		return
+	}
+
+	slices.SortFunc(issues, func(a, b *issues_model.Issue) int {
+		switch sortMode {
+		case project_model.ColumnSortModeNewestFirst:
+			return compareIssueValues(int64(b.CreatedUnix), int64(a.CreatedUnix), b.ID, a.ID)
+		case project_model.ColumnSortModeOldestFirst:
+			return compareIssueValues(int64(a.CreatedUnix), int64(b.CreatedUnix), a.ID, b.ID)
+		case project_model.ColumnSortModeRecentlyUpdated:
+			return compareIssueValues(int64(b.UpdatedUnix), int64(a.UpdatedUnix), int64(b.CreatedUnix), int64(a.CreatedUnix), b.ID, a.ID)
+		case project_model.ColumnSortModeRecentlyClosed:
+			if a.IsClosed != b.IsClosed {
+				if a.IsClosed {
+					return -1
+				}
+				return 1
+			}
+			if a.IsClosed {
+				return compareIssueValues(int64(b.ClosedUnix), int64(a.ClosedUnix), int64(b.CreatedUnix), int64(a.CreatedUnix), b.ID, a.ID)
+			}
+			return compareIssueValues(int64(b.CreatedUnix), int64(a.CreatedUnix), b.ID, a.ID)
+		case project_model.ColumnSortModeIssueNumberAscending:
+			return compareIssueValues(a.Index, b.Index, a.ID, b.ID)
+		case project_model.ColumnSortModeIssueNumberDescending:
+			return compareIssueValues(b.Index, a.Index, b.ID, a.ID)
+		default:
+			return 0
+		}
+	})
+}
+
+func compareIssueValues(values ...int64) int {
+	for i := 0; i < len(values); i += 2 {
+		if result := cmp.Compare(values[i], values[i+1]); result != 0 {
+			return result
+		}
+	}
+	return 0
 }
 
 // LoadLinkedPullRequests returns, per issue, the pull requests referencing it that the doer can read

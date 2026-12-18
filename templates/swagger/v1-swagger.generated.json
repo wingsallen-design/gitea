@@ -28542,6 +28542,20 @@
           "type": "string",
           "x-go-name": "Color"
         },
+        "sort_mode": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "newest_first",
+            "oldest_first",
+            "recently_updated",
+            "recently_closed",
+            "issue_number_ascending",
+            "issue_number_descending"
+          ],
+          "x-go-enum-desc": "manual ProjectColumnSortModeManual\nnewest_first ProjectColumnSortModeNewestFirst\noldest_first ProjectColumnSortModeOldestFirst\nrecently_updated ProjectColumnSortModeRecentlyUpdated\nrecently_closed ProjectColumnSortModeRecentlyClosed\nissue_number_ascending ProjectColumnSortModeIssueNumberAscending\nissue_number_descending ProjectColumnSortModeIssueNumberDescending",
+          "x-go-name": "SortMode"
+        },
         "title": {
           "type": "string",
           "x-go-name": "Title"
@@ -29942,6 +29956,20 @@
           "description": "Column color in 6-digit hex format, e.g. #FF0000",
           "type": "string",
           "x-go-name": "Color"
+        },
+        "sort_mode": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "newest_first",
+            "oldest_first",
+            "recently_updated",
+            "recently_closed",
+            "issue_number_ascending",
+            "issue_number_descending"
+          ],
+          "x-go-enum-desc": "manual ProjectColumnSortModeManual\nnewest_first ProjectColumnSortModeNewestFirst\noldest_first ProjectColumnSortModeOldestFirst\nrecently_updated ProjectColumnSortModeRecentlyUpdated\nrecently_closed ProjectColumnSortModeRecentlyClosed\nissue_number_ascending ProjectColumnSortModeIssueNumberAscending\nissue_number_descending ProjectColumnSortModeIssueNumberDescending",
+          "x-go-name": "SortMode"
         },
         "sorting": {
           "description": "Position of the column within the project, between -128 and 127",
@@ -33082,6 +33110,20 @@
           "type": "integer",
           "format": "int64",
           "x-go-name": "ProjectID"
+        },
+        "sort_mode": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "newest_first",
+            "oldest_first",
+            "recently_updated",
+            "recently_closed",
+            "issue_number_ascending",
+            "issue_number_descending"
+          ],
+          "x-go-enum-desc": "manual ProjectColumnSortModeManual\nnewest_first ProjectColumnSortModeNewestFirst\noldest_first ProjectColumnSortModeOldestFirst\nrecently_updated ProjectColumnSortModeRecentlyUpdated\nrecently_closed ProjectColumnSortModeRecentlyClosed\nissue_number_ascending ProjectColumnSortModeIssueNumberAscending\nissue_number_descending ProjectColumnSortModeIssueNumberDescending",
+          "x-go-name": "SortMode"
         },
         "sorting": {
           "type": "integer",

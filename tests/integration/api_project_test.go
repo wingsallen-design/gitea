@@ -154,14 +154,25 @@ func testProjectLifecycle(t *testing.T, scope projectScope, token string) {
 
 	columnIDs := make([]int64, 0, 2)
 	for _, title := range []string{"todo", "doing"} {
-		req = NewRequestWithJSON(t, "POST", projectURL+"/columns", &api.CreateProjectColumnOption{Title: title, Color: "#FF5733"}).AddTokenAuth(token)
+		option := &api.CreateProjectColumnOption{Title: title, Color: "#FF5733"}
+		if title == "doing" {
+			option.SortMode = "newest_first"
+		}
+		req = NewRequestWithJSON(t, "POST", projectURL+"/columns", option).AddTokenAuth(token)
 		column := DecodeJSON(t, MakeRequest(t, req, http.StatusCreated), &api.ProjectColumn{})
 		assert.Equal(t, title, column.Title)
 		assert.Equal(t, "#FF5733", column.Color)
+		if title == "todo" {
+			assert.Equal(t, api.ProjectColumnSortModeManual, column.SortMode)
+		} else {
+			assert.Equal(t, api.ProjectColumnSortModeNewestFirst, column.SortMode)
+		}
 		columnIDs = append(columnIDs, column.ID)
 	}
 
 	req = NewRequestWithJSON(t, "POST", projectURL+"/columns", &api.CreateProjectColumnOption{Title: "bad", Color: "red"}).AddTokenAuth(token)
+	MakeRequest(t, req, http.StatusUnprocessableEntity)
+	req = NewRequestWithJSON(t, "POST", projectURL+"/columns", &api.CreateProjectColumnOption{Title: "bad", SortMode: "random"}).AddTokenAuth(token)
 	MakeRequest(t, req, http.StatusUnprocessableEntity)
 
 	req = NewRequest(t, "GET", projectURL+"/columns").AddTokenAuth(token)
@@ -175,11 +186,20 @@ func testProjectLifecycle(t *testing.T, scope projectScope, token string) {
 	req = NewRequest(t, "GET", columnURL).AddTokenAuth(token)
 	assert.Equal(t, "todo", DecodeJSON(t, MakeRequest(t, req, http.StatusOK), &api.ProjectColumn{}).Title)
 
-	renamed, sorting := "todo!", 3
-	req = NewRequestWithJSON(t, "PATCH", columnURL, &api.EditProjectColumnOption{Title: &renamed, Sorting: &sorting}).AddTokenAuth(token)
+	renamed, sorting, sortMode := "todo!", 3, api.ProjectColumnSortModeRecentlyUpdated
+	req = NewRequestWithJSON(t, "PATCH", columnURL, &api.EditProjectColumnOption{Title: &renamed, Sorting: &sorting, SortMode: &sortMode}).AddTokenAuth(token)
 	editedColumn := DecodeJSON(t, MakeRequest(t, req, http.StatusOK), &api.ProjectColumn{})
 	assert.Equal(t, renamed, editedColumn.Title)
 	assert.Equal(t, sorting, editedColumn.Sorting)
+	assert.Equal(t, sortMode, editedColumn.SortMode)
+
+	invalidSortMode := api.ProjectColumnSortMode("random")
+	req = NewRequestWithJSON(t, "PATCH", columnURL, &api.EditProjectColumnOption{SortMode: &invalidSortMode}).AddTokenAuth(token)
+	MakeRequest(t, req, http.StatusUnprocessableEntity)
+	sortMode = api.ProjectColumnSortModeManual
+	req = NewRequestWithJSON(t, "PATCH", columnURL, &api.EditProjectColumnOption{SortMode: &sortMode}).AddTokenAuth(token)
+	editedColumn = DecodeJSON(t, MakeRequest(t, req, http.StatusOK), &api.ProjectColumn{})
+	assert.Equal(t, sortMode, editedColumn.SortMode)
 
 	tooLarge := 1000
 	req = NewRequestWithJSON(t, "PATCH", columnURL, &api.EditProjectColumnOption{Sorting: &tooLarge}).AddTokenAuth(token)
@@ -252,6 +272,17 @@ func testProjectLifecycle(t *testing.T, scope projectScope, token string) {
 	assert.Equal(t, columnIDs[0], moved.ProjectColumnID)
 	assert.Equal(t, sortPos, moved.Sorting)
 
+	sortMode = api.ProjectColumnSortModeRecentlyClosed
+	req = NewRequestWithJSON(t, "PATCH", columnURL, &api.EditProjectColumnOption{SortMode: &sortMode}).AddTokenAuth(token)
+	editedColumn = DecodeJSON(t, MakeRequest(t, req, http.StatusOK), &api.ProjectColumn{})
+	assert.Equal(t, sortMode, editedColumn.SortMode)
+	sortMode = api.ProjectColumnSortModeManual
+	req = NewRequestWithJSON(t, "PATCH", columnURL, &api.EditProjectColumnOption{SortMode: &sortMode}).AddTokenAuth(token)
+	editedColumn = DecodeJSON(t, MakeRequest(t, req, http.StatusOK), &api.ProjectColumn{})
+	assert.Equal(t, sortMode, editedColumn.SortMode)
+	moved = unittest.AssertExistsAndLoadBean(t, &project_model.ProjectIssue{ProjectID: project.ID, IssueID: scope.issueID})
+	assert.Equal(t, sortPos, moved.Sorting, "changing sort modes must preserve manual issue positions")
+
 	// removing through a column the issue no longer occupies must not detach it
 	req = NewRequest(t, "DELETE", fmt.Sprintf("%s/columns/%d/issues/%d", projectURL, columnIDs[1], scope.issueID)).AddTokenAuth(token)
 	MakeRequest(t, req, http.StatusNotFound)
@@ -284,10 +315,57 @@ func testAPIProjectPermissions(t *testing.T, ownerToken, outsiderToken string) {
 	req := NewRequestWithJSON(t, "PATCH", projectURL, &api.EditProjectOption{Title: new("hijacked")}).AddTokenAuth(outsiderToken)
 	MakeRequest(t, req, http.StatusForbidden)
 
+	forbiddenSortMode := api.ProjectColumnSortModeNewestFirst
+	req = NewRequestWithJSON(t, "PATCH", projectURL+"/columns/2", &api.EditProjectColumnOption{SortMode: &forbiddenSortMode}).AddTokenAuth(outsiderToken)
+	MakeRequest(t, req, http.StatusForbidden)
+
 	MakeRequest(t, NewRequest(t, "DELETE", projectURL).AddTokenAuth(outsiderToken), http.StatusForbidden)
 
 	// a project ID from another owner must not be reachable through this repo's path
 	MakeRequest(t, NewRequest(t, "GET", "/api/v1/repos/user2/repo1/projects/4").AddTokenAuth(ownerToken), http.StatusNotFound)
+}
+
+func TestAPIProjectColumnSortModes(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	token := getUserToken(t, "user2", auth_model.AccessTokenScopeWriteIssue, auth_model.AccessTokenScopeWriteRepository)
+	columnURL := "/api/v1/repos/user2/repo1/projects/1/columns/1"
+	column := unittest.AssertExistsAndLoadBean(t, &project_model.Column{ID: 1})
+	assert.Equal(t, project_model.ColumnSortModeManual, column.SortMode)
+
+	for sorting, issueID := range []int64{2, 3, 1, 5} {
+		_, err := db.Exec(t.Context(), "UPDATE `project_issue` SET project_board_id=?, sorting=? WHERE project_id=? AND issue_id=?",
+			column.ID, sorting, column.ProjectID, issueID)
+		require.NoError(t, err)
+	}
+	_, err := db.Exec(t.Context(), "UPDATE `issue` SET closed_unix=CASE id WHEN 5 THEN ? WHEN 1 THEN ? ELSE closed_unix END WHERE id IN (1, 5)", 2000, 3000)
+	require.NoError(t, err)
+
+	for _, testCase := range []struct {
+		sortMode string
+		expected []int64
+	}{
+		{"newest_first", []int64{5, 3, 2, 1}},
+		{"oldest_first", []int64{1, 2, 3, 5}},
+		{"recently_updated", []int64{5, 1, 2, 3}},
+		{"recently_closed", []int64{5, 3, 2, 1}},
+		{"issue_number_ascending", []int64{1, 2, 3, 5}},
+		{"issue_number_descending", []int64{5, 3, 2, 1}},
+		{"manual", []int64{2, 3, 1, 5}},
+	} {
+		sortMode := api.ProjectColumnSortMode(testCase.sortMode)
+		req := NewRequestWithJSON(t, "PATCH", columnURL, &api.EditProjectColumnOption{SortMode: &sortMode}).AddTokenAuth(token)
+		updated := DecodeJSON(t, MakeRequest(t, req, http.StatusOK), &api.ProjectColumn{})
+		assert.Equal(t, sortMode, updated.SortMode)
+
+		req = NewRequest(t, "GET", columnURL+"/issues").AddTokenAuth(token)
+		issues := *DecodeJSON(t, MakeRequest(t, req, http.StatusOK), &[]api.Issue{})
+		issueIDs := make([]int64, len(issues))
+		for i, issue := range issues {
+			issueIDs[i] = issue.ID
+		}
+		assert.Equal(t, testCase.expected, issueIDs, "sort mode %s", sortMode)
+	}
 }
 
 // testAPIProjectVisibility pins the permission boundary of the listing routes: a private

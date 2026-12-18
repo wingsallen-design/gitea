@@ -15,6 +15,46 @@ function updateIssueCount(card: HTMLElement): void {
   parent.querySelector('.project-column-issue-count')!.textContent = String(count);
 }
 
+function sortCards(cardList: HTMLElement): void {
+  const sortMode = cardList.closest<HTMLElement>('.project-column')!.getAttribute('data-sort-mode')!;
+  if (sortMode === 'manual') return;
+
+  const cards = Array.from(cardList.querySelectorAll<HTMLElement>(':scope > .issue-card'));
+  const value = (card: HTMLElement, name: string) => Number(card.getAttribute(`data-${name}`));
+
+  cards.sort((a, b) => {
+    switch (sortMode) {
+      case 'newest_first':
+        return value(b, 'created') - value(a, 'created') || value(b, 'issue') - value(a, 'issue');
+      case 'oldest_first':
+        return value(a, 'created') - value(b, 'created') || value(a, 'issue') - value(b, 'issue');
+      case 'recently_updated':
+        return value(b, 'updated') - value(a, 'updated') ||
+          value(b, 'created') - value(a, 'created') ||
+          value(b, 'issue') - value(a, 'issue');
+      case 'recently_closed': {
+        const aClosed = a.getAttribute('data-is-closed') === 'true';
+        const bClosed = b.getAttribute('data-is-closed') === 'true';
+        const closedOrder = Number(bClosed) - Number(aClosed);
+        if (closedOrder) return closedOrder;
+        if (aClosed) {
+          const closeOrder = value(b, 'closed') - value(a, 'closed');
+          if (closeOrder) return closeOrder;
+        }
+        return value(b, 'created') - value(a, 'created') || value(b, 'issue') - value(a, 'issue');
+      }
+      case 'issue_number_ascending':
+        return value(a, 'index') - value(b, 'index') || value(a, 'issue') - value(b, 'issue');
+      case 'issue_number_descending':
+        return value(b, 'index') - value(a, 'index') || value(b, 'issue') - value(a, 'issue');
+      default:
+        return value(b, 'issue') - value(a, 'issue');
+    }
+  });
+
+  cardList.append(...cards);
+}
+
 async function moveIssue({item, from, to, oldIndex}: SortableEvent): Promise<void> {
   updateIssueCount(from);
   updateIssueCount(to);
@@ -28,6 +68,8 @@ async function moveIssue({item, from, to, oldIndex}: SortableEvent): Promise<voi
       prevIssueID: prevCard ? parseInt(prevCard.getAttribute('data-issue')!) : 0,
     },
   });
+  if (resp) sortCards(to);
+  // disable sortable for non manual?
   if (!resp && oldIndex !== undefined) from.insertBefore(item, from.children[oldIndex]);
 }
 
@@ -67,10 +109,24 @@ function initRepoProjectSortable(): void {
       group: 'shared',
       onAdd: moveIssue,
       onUpdate: moveIssue,
+      onMove: (event) => {
+        if (event.from !== event.to) return true;
+        return event.from.closest<HTMLElement>('.project-column')!.getAttribute('data-sort-mode') === 'manual';
+      },
       delayOnTouchOnly: true,
       delay: 500,
     });
   }
+
+  queryElems(mainBoard, '.project-column-sort-mode', (button) => {
+    button.addEventListener('click', async () => {
+      const resp = await performFetchActionRequest(button, {
+        url: button.getAttribute('data-url')!,
+        method: 'POST',
+      });
+      if (resp) window.location.reload();
+    });
+  });
 }
 
 function initRepoProjectColumnEdit(writableProjectBoard: Element): void {

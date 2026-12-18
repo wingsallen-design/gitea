@@ -130,6 +130,17 @@ func Test_NewColumn(t *testing.T) {
 	assert.Contains(t, err.Error(), "maximum number of columns reached")
 }
 
+func Test_NewColumnSortModeDefaultsToManual(t *testing.T) {
+	assert.NoError(t, unittest.PrepareTestDatabase())
+
+	column := &Column{Title: "manual", ProjectID: 1}
+	assert.NoError(t, NewColumn(t.Context(), column))
+
+	loadedColumn, err := GetColumn(t.Context(), column.ID)
+	assert.NoError(t, err)
+	assert.Equal(t, ColumnSortModeManual, loadedColumn.SortMode)
+}
+
 func Test_ColumnSorting(t *testing.T) {
 	assert.NoError(t, unittest.PrepareTestDatabase())
 

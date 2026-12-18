@@ -14,9 +14,75 @@ import (
 	repo_model "gitea.dev/models/repo"
 	"gitea.dev/models/unittest"
 	user_model "gitea.dev/models/user"
+	"gitea.dev/modules/timeutil"
 
 	"github.com/stretchr/testify/assert"
 )
+
+func TestSortProjectIssues(t *testing.T) {
+	issueList := func() issues_model.IssueList {
+		return issues_model.IssueList{
+			{ID: 1, Index: 3, CreatedUnix: timeutil.TimeStamp(100), UpdatedUnix: timeutil.TimeStamp(500)},
+			{ID: 2, Index: 1, CreatedUnix: timeutil.TimeStamp(200), UpdatedUnix: timeutil.TimeStamp(300), ClosedUnix: timeutil.TimeStamp(1000), IsClosed: true},
+			{ID: 3, Index: 2, CreatedUnix: timeutil.TimeStamp(300), UpdatedUnix: timeutil.TimeStamp(400), ClosedUnix: timeutil.TimeStamp(2000), IsClosed: true},
+			{ID: 4, Index: 4, CreatedUnix: timeutil.TimeStamp(100), UpdatedUnix: timeutil.TimeStamp(600), ClosedUnix: timeutil.TimeStamp(3000)},
+		}
+	}
+
+	for _, testCase := range []struct {
+		name     string
+		sortMode project_model.ColumnSortMode
+		expected []int64
+	}{
+		{"manual", project_model.ColumnSortModeManual, []int64{1, 2, 3, 4}},
+		{"newest first", project_model.ColumnSortModeNewestFirst, []int64{3, 2, 4, 1}},
+		{"oldest first", project_model.ColumnSortModeOldestFirst, []int64{1, 4, 2, 3}},
+		{"recently updated", project_model.ColumnSortModeRecentlyUpdated, []int64{4, 1, 3, 2}},
+		{"recently closed with open fallback", project_model.ColumnSortModeRecentlyClosed, []int64{3, 2, 4, 1}},
+		{"issue number ascending", project_model.ColumnSortModeIssueNumberAscending, []int64{2, 3, 1, 4}},
+		{"issue number descending", project_model.ColumnSortModeIssueNumberDescending, []int64{4, 1, 3, 2}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			issues := issueList()
+			sortProjectIssues(issues, testCase.sortMode)
+			ids := make([]int64, len(issues))
+			for i, issue := range issues {
+				ids[i] = issue.ID
+			}
+			assert.Equal(t, testCase.expected, ids)
+		})
+	}
+}
+
+func TestSortProjectIssuesManualRoundTrip(t *testing.T) {
+	assert.NoError(t, unittest.PrepareTestDatabase())
+
+	project := unittest.AssertExistsAndLoadBean(t, &project_model.Project{ID: 1})
+	column, err := project_model.GetColumn(t.Context(), 1)
+	assert.NoError(t, err)
+	_, err = db.Exec(t.Context(), "UPDATE `project_issue` SET project_board_id=1, sorting=CASE issue_id WHEN 1 THEN 2 WHEN 2 THEN 0 WHEN 3 THEN 1 END WHERE project_id=? AND issue_id IN (1, 2, 3)", project.ID)
+	assert.NoError(t, err)
+
+	loadIDs := func() []int64 {
+		t.Helper()
+		result, err := LoadIssuesFromProject(t.Context(), project, &issues_model.IssuesOptions{RepoIDs: []int64{1}})
+		assert.NoError(t, err)
+		ids := make([]int64, len(result[column.ID]))
+		for i, issue := range result[column.ID] {
+			ids[i] = issue.ID
+		}
+		return ids
+	}
+
+	assert.Equal(t, []int64{2, 3, 1}, loadIDs())
+	column.SortMode = project_model.ColumnSortModeNewestFirst
+	assert.NoError(t, project_model.UpdateColumn(t.Context(), column))
+	assert.Equal(t, []int64{3, 2, 1}, loadIDs())
+
+	column.SortMode = project_model.ColumnSortModeManual
+	assert.NoError(t, project_model.UpdateColumn(t.Context(), column))
+	assert.Equal(t, []int64{2, 3, 1}, loadIDs())
+}
 
 func Test_Projects(t *testing.T) {
 	assert.NoError(t, unittest.PrepareTestDatabase())

@@ -84,6 +84,20 @@ func TestMoveRepoProjectColumns(t *testing.T) {
 	})
 	sess.MakeRequest(t, req, http.StatusOK)
 
+	sortURL := fmt.Sprintf("/%s/projects/%d/%d/sort?sort_mode=newest_first", repo2.FullName(), project1.ID, columns[0].ID)
+	sess.MakeRequest(t, NewRequest(t, "POST", sortURL), http.StatusOK)
+	sortedColumn := unittest.AssertExistsAndLoadBean(t, &project_model.Column{ID: columns[0].ID})
+	assert.Equal(t, project_model.ColumnSortModeNewestFirst, sortedColumn.SortMode)
+
+	loginUser(t, "user4").MakeRequest(t, NewRequest(t, "POST", sortURL), http.StatusNotFound)
+	invalidSortURL := fmt.Sprintf("/%s/projects/%d/%d/sort?sort_mode=invalid", repo2.FullName(), project1.ID, columns[0].ID)
+	sess.MakeRequest(t, NewRequest(t, "POST", invalidSortURL), http.StatusUnprocessableEntity)
+
+	manualSortURL := fmt.Sprintf("/%s/projects/%d/%d/sort?sort_mode=manual", repo2.FullName(), project1.ID, columns[0].ID)
+	sess.MakeRequest(t, NewRequest(t, "POST", manualSortURL), http.StatusOK)
+	sortedColumn = unittest.AssertExistsAndLoadBean(t, &project_model.Column{ID: columns[0].ID})
+	assert.Equal(t, project_model.ColumnSortModeManual, sortedColumn.SortMode)
+
 	columnsAfter, err := project_model.GetColumns(t.Context(), project1.ID, db.ListOptionsAll)
 	assert.NoError(t, err)
 	assert.Len(t, columnsAfter, 3)

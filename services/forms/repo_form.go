@@ -394,7 +394,8 @@ type EditProjectColumnForm struct {
 	middleware.FormDefaultValidator
 	Title   string `binding:"Required;MaxSize(100)"`
 	Sorting int8
-	Color   string `binding:"MaxSize(7)"`
+	// need a field
+	Color string `binding:"MaxSize(7)"`
 }
 
 // CreateMilestoneForm form for creating milestone

@@ -930,9 +930,15 @@ func CreateProjectColumn(ctx *context.APIContext) {
 	}
 
 	form := web.GetForm[*api.CreateProjectColumnOption](ctx)
+	sortMode, err := project_model.ColumnSortModeFromString(string(form.SortMode))
+	if err != nil {
+		ctx.APIErrorAuto(err)
+		return
+	}
 	column := &project_model.Column{
 		Title:     form.Title,
 		Color:     form.Color,
+		SortMode:  sortMode,
 		ProjectID: project.ID,
 		CreatorID: ctx.Doer.ID,
 	}
@@ -1162,6 +1168,14 @@ func EditProjectColumn(ctx *context.APIContext) {
 			return
 		}
 		column.Sorting = int8(*form.Sorting)
+	}
+	if form.SortMode != nil {
+		sortMode, err := project_model.ColumnSortModeFromString(string(*form.SortMode))
+		if err != nil {
+			ctx.APIErrorAuto(err)
+			return
+		}
+		column.SortMode = sortMode
 	}
 
 	if err := project_model.UpdateColumn(ctx, column); err != nil {
@@ -1610,7 +1624,7 @@ func ListProjectColumnIssues(ctx *context.APIContext) {
 		Paginator:  &listOptions,
 		IssueIDs:   issueIDs,
 		ProjectIDs: []int64{project.ID}, // joins project_issue so the column sorting applies
-		SortType:   "project-column-sorting",
+		SortType:   column.SortMode.IssueSortType(),
 	}
 	if scope.Repo != nil {
 		// the route already established repo read access, and every issue here is that repo's

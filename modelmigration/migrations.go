@@ -32,8 +32,8 @@ import (
 	"gitea.dev/modelmigration/v1_7"
 	"gitea.dev/modelmigration/v1_8"
 	"gitea.dev/modelmigration/v1_9"
-	"gitea.dev/modelmigration/v28"
-	"gitea.dev/modelmigration/v29"
+	v28 "gitea.dev/modelmigration/v28"
+	v29 "gitea.dev/modelmigration/v29"
 	"gitea.dev/modules/git"
 	"gitea.dev/modules/log"
 	"gitea.dev/modules/setting"
@@ -460,6 +460,7 @@ func prepareMigrationTasks() []*migration {
 		newMigration(381, "Add group_id to action_runner_token", v29.AddGroupIDToActionRunnerToken),
 		newMigration(382, "Delete unused ActivityPub key pairs from user settings", v29.DeleteActivityPubKeyPairs),
 		newMigration(383, "Add use_owner_ssh_key column to mirror and push_mirror", v29.AddUseOwnerSSHKeyToMirrors),
+		newMigration(384, "Add sort mode to project columns", v29.AddSortModeToProjectBoard),
 	}
 	return preparedMigrations
 }
